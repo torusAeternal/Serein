@@ -36,10 +36,11 @@ enum Page {
 	Updates,
 	Extensions,
 	Themes,
+	Sinister,
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
-	const ALL: [Self; 15] = [
+	const ALL: [Self; 16] = [
 		Self::Account,
 		Self::Profile,
 		Self::MessagingPermissions,
@@ -55,6 +56,7 @@ impl Page {
 		Self::Updates,
 		Self::Themes,
 		Self::Extensions,
+		Self::Sinister,
 	];
 	/// Sidebar sections: account-level choices first, then how this app looks and behaves,
 	/// then community add-ons.
@@ -82,7 +84,10 @@ impl Page {
 				Self::Updates,
 			],
 		),
-		("section-customization", &[Self::Themes, Self::Extensions]),
+		(
+			"section-customization",
+			&[Self::Themes, Self::Extensions, Self::Sinister],
+		),
 	];
 	/// The pages that make sense before signing in: how the app looks and starts, its language
 	/// and its updates. Everything else needs an account or a session.
@@ -113,9 +118,13 @@ impl Page {
 			Self::Updates => "page-updates",
 			Self::Extensions => "page-extensions",
 			Self::Themes => "page-themes",
+			Self::Sinister => "page-sinister",
 		}
 	}
 	fn label(self, language: Language) -> String {
+		if self == Self::Sinister {
+			return "Синистер".to_owned();
+		}
 		language.text(self.label_key())
 	}
 	fn description_key(self) -> &'static str {
@@ -135,9 +144,13 @@ impl Page {
 			Self::Updates => "description-updates",
 			Self::Extensions => "description-extensions",
 			Self::Themes => "description-themes",
+			Self::Sinister => "description-sinister",
 		}
 	}
 	fn description(self, language: Language) -> String {
+		if self == Self::Sinister {
+			return "Плагины Синистера: Stalk (детектор невидимки, активность, статусы, ники) и Ghost Mode.".to_owned();
+		}
 		language.text(self.description_key())
 	}
 	fn matches(self, query: &str, language: Language) -> bool {
@@ -177,6 +190,7 @@ impl Page {
 			}
 			Self::Extensions => "extensions plugins shop store catalog import community tools",
 			Self::Themes => "themes shop store catalog import community appearance colors",
+			Self::Sinister => "синистер sinister stalk ghost детектор невидимки активность ники",
 		};
 		keywords.contains(query)
 			|| self.label(language).to_lowercase().contains(query)
@@ -547,6 +561,7 @@ impl MessagingUi {
 											.select_themes(self.settings.page == Page::Themes);
 										self.extensions.settings(ui, state);
 									}
+									Page::Sinister => self.sinister_settings(ui, state),
 								}
 								if state.demo {
 									ui.add_space(20.0);
@@ -570,6 +585,40 @@ impl MessagingUi {
 		if !self.settings.open {
 			self.settings.messaging_permissions.requested = false;
 		}
+	}
+
+	fn sinister_settings(&mut self, ui: &mut egui::Ui, state: &mut State) {
+		ui.spacing_mut().item_spacing.y = 10.0;
+		ui.label(RichText::new("Stalk — Детектор невидимки и трекер").strong().size(16.0));
+		ui.checkbox(
+			&mut state.sinister.stalk_enabled,
+			"Включить Stalk (запись активности, смены статусов, истории ников и детектор невидимки)",
+		);
+		design::hint(
+			ui,
+			"Когда ты открываешь ЛС с пользователем, на боковой панели профиля отображаются его последняя активность, обнаруженная активность в невидимке, последняя смена статуса и история ников.",
+		);
+		ui.horizontal(|ui| {
+			ui.label(format!(
+				"Отслеживается пользователей: {}",
+				state.stalk.users.len()
+			));
+			if ui.button("Очистить историю Stalk").clicked() {
+				state.stalk.clear();
+			}
+		});
+		ui.add_space(8.0);
+		ui.separator();
+		ui.add_space(4.0);
+		ui.label(RichText::new("Ghost Mode").strong().size(16.0));
+		ui.checkbox(
+			&mut state.sinister.ghost_mode,
+			"Скрывать индикатор «печатает...» (не отправлять статус набора текста)",
+		);
+		design::hint(
+			ui,
+			"Собеседники не увидят, что ты печатаешь сообщение, пока опция включена.",
+		);
 	}
 
 	fn settings_navigation(&mut self, ui: &mut egui::Ui, state: &State, signed_out: bool) {

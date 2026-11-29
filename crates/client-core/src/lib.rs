@@ -43,6 +43,7 @@ pub mod server_admin;
 pub mod server_audit_log;
 pub mod server_integrations;
 pub mod server_roles;
+pub mod stalk;
 pub mod server_settings;
 pub mod slowmode;
 pub mod thread_previews;
@@ -842,6 +843,8 @@ pub struct State {
 	pub invite_join: invites::Join,
 	pub guild_creation: guild_creation::Creation,
 	pub voice: voice::State,
+	pub sinister: stalk::SinisterConfig,
+	pub stalk: stalk::StalkTracker,
 	pub generation: u64,
 	pub auth: auth::AuthState,
 	pub user: Option<User>,
@@ -1027,6 +1030,8 @@ impl Default for State {
 	fn default() -> Self {
 		Self {
 			premium_type: 0,
+			sinister: Default::default(),
+			stalk: Default::default(),
 			stickers: Default::default(),
 			interactions: Default::default(),
 			application_commands: Default::default(),
@@ -2778,6 +2783,7 @@ impl State {
 			self.interrupt_own_profile();
 		}
 		if let Event::Typing(signal) = &envelope.event {
+			self.record_stalk_activity(signal.user, stalk::ActivityKind::Typing, signal.channel);
 			self.observe_typing_at(
 				*signal,
 				std::time::SystemTime::now(),
@@ -3476,6 +3482,19 @@ impl State {
 				Ok(())
 			}
 			Event::Voice(event) => {
+				if let voice::Event::State {
+					user,
+					channel: Some(channel),
+					member,
+					..
+				} = &event
+				{
+					if let Some(member) = member {
+						let name = self.user_display_name(&member.user).to_owned();
+						self.record_stalk_name(*user, &name);
+					}
+					self.record_stalk_activity(*user, stalk::ActivityKind::Voice, *channel);
+				}
 				self.apply_voice(event);
 				Ok(())
 			}
@@ -3867,6 +3886,9 @@ impl State {
 				Ok(())
 			}
 			Event::Message(mut m) => {
+				let author_name = self.user_display_name(&m.author).to_owned();
+				self.record_stalk_name(m.author.id, &author_name);
+				self.record_stalk_activity(m.author.id, stalk::ActivityKind::Message, m.channel);
 				let channel = m.channel;
 				let category_unread_before = self.category_message_unread(channel);
 				if self.timeline.get(m.id).is_some_and(|old| {

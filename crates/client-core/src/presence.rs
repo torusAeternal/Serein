@@ -316,6 +316,13 @@ impl State {
 				self.direct_presence_lossy = true;
 				continue;
 			}
+			if self.sinister.stalk_enabled && self.user.as_ref().is_none_or(|u| u.id != resolved.user) {
+				self.stalk.observe_status(
+					resolved.user,
+					resolved.status.as_deref().unwrap_or("offline"),
+					std::time::SystemTime::now(),
+				);
+			}
 			if !shared {
 				self.shared_presence_users.remove(&update.user);
 			}

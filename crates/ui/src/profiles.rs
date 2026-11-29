@@ -1818,6 +1818,124 @@ impl Theme {
 	}
 }
 /// Section title; adds breathing room before every section after the first.
+fn format_stalk_ago(when: std::time::SystemTime) -> String {
+	let secs = std::time::SystemTime::now()
+		.duration_since(when)
+		.unwrap_or_default()
+		.as_secs();
+	if secs < 60 {
+		"только что".to_owned()
+	} else if secs < 3600 {
+		format!("{} мин назад", secs / 60)
+	} else if secs < 86_400 {
+		format!("{} ч назад", secs / 3600)
+	} else {
+		format!("{} дн назад", secs / 86_400)
+	}
+}
+
+fn stalk_status_label(status: &str) -> &str {
+	match status {
+		"online" => "В сети",
+		"idle" => "Не активен",
+		"dnd" => "Не беспокоить",
+		"offline" => "Невидимка/Оффлайн",
+		other => other,
+	}
+}
+
+fn stalk_section(
+	ui: &mut egui::Ui,
+	theme: &Theme,
+	sections: &mut usize,
+	state: &State,
+	user_id: Id,
+	body: f32,
+	full: bool,
+) {
+	if *sections > 0 {
+		ui.add_space(if full { 12.0 } else { 8.0 });
+	}
+	*sections += 1;
+	ui.label(
+		RichText::new("STALK · СИНИСТЕР")
+			.size(if full { 11.5 } else { 11.0 })
+			.strong()
+			.color(theme.muted),
+	);
+	let Some(stalk) = state.stalk.get(user_id) else {
+		ui.label(
+			RichText::new("Пока нет зафиксированных событий")
+				.size(body)
+				.color(theme.muted),
+		);
+		return;
+	};
+	if state.is_user_offline(user_id)
+		&& let Some(inv) = &stalk.last_invisible
+	{
+		ui.add(
+			egui::Label::new(
+				RichText::new(format!(
+					"Невидимка: {} ({} · {})",
+					format_stalk_ago(inv.when),
+					inv.kind.label_ru(),
+					inv.location
+				))
+				.size(body)
+				.strong()
+				.color(egui::Color32::from_rgb(250, 176, 5)),
+			)
+			.wrap(),
+		);
+	}
+	if let Some(act) = &stalk.last_activity {
+		ui.add(
+			egui::Label::new(
+				RichText::new(format!(
+					"Активность: {} ({} · {})",
+					format_stalk_ago(act.when),
+					act.kind.label_ru(),
+					act.location
+				))
+				.size(body),
+			)
+			.wrap(),
+		);
+	}
+	if let Some(st) = &stalk.last_status_change {
+		ui.add(
+			egui::Label::new(
+				RichText::new(format!(
+					"Смена статуса: {} ({} -> {})",
+					format_stalk_ago(st.when),
+					stalk_status_label(&st.from),
+					stalk_status_label(&st.to)
+				))
+				.size(body),
+			)
+			.wrap(),
+		);
+	}
+	if !stalk.nick_history.is_empty() {
+		let names: Vec<String> = stalk
+			.nick_history
+			.iter()
+			.rev()
+			.take(5)
+			.map(|n| format!("{} ({})", n.name, format_stalk_ago(n.when)))
+			.collect();
+		ui.add(
+			egui::Label::new(
+				RichText::new(format!("Прошлые ники: {}", names.join(", ")))
+					.size(body)
+					.color(theme.muted),
+			)
+			.wrap(),
+		);
+	}
+}
+
 fn section(ui: &mut egui::Ui, theme: &Theme, count: &mut usize, text: &str, full: bool) {
 	let text = crate::i18n::translate_if_key(text);
 	if *count > 0 {
@@ -4661,6 +4779,17 @@ fn card_view(
 												crate::user_menu::Action::Note(user.clone()),
 											));
 										}
+									}
+									if state.sinister.stalk_enabled && !own && !user.webhook {
+										stalk_section(
+											ui,
+											&theme,
+											&mut sections,
+											state,
+											user.id,
+											body,
+											full,
+										);
 									}
 								}
 							};

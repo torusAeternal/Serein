@@ -210,7 +210,8 @@ impl State {
 	/// This account's typing indicator for `channel`, at most once per `TYPING_RESEND`, and
 	/// only while it could send a message there.
 	pub fn prepare_typing(&mut self, channel: Id, now: Instant) -> Option<crate::Command> {
-		if !self.gateway_connected
+		if self.sinister.ghost_mode
+			|| !self.gateway_connected
 			|| self.freshness == Freshness::Unavailable
 			|| !self.can_send(channel)
 		{
