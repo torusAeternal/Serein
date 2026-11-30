@@ -158,10 +158,10 @@ impl StalkTracker {
 
 impl State {
 	pub fn is_user_offline(&self, user: Id) -> bool {
-		match self.presence_for(user).and_then(|p| p.status.as_deref()) {
-			Some("online" | "idle" | "dnd") => false,
-			_ => true,
-		}
+		!matches!(
+			self.presence_for(user).and_then(|p| p.status.as_deref()),
+			Some("online" | "idle" | "dnd")
+		)
 	}
 
 	pub(crate) fn describe_channel_location(&self, channel_id: Id) -> String {
