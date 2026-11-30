@@ -118,11 +118,7 @@ impl StalkTracker {
 		let Some(entry) = self.entry_mut(user) else {
 			return;
 		};
-		let normalized = if status.is_empty() {
-			"offline"
-		} else {
-			status
-		};
+		let normalized = if status.is_empty() { "offline" } else { status };
 		if let Some(prev) = &entry.last_known_status
 			&& prev != normalized
 		{
@@ -191,12 +187,7 @@ impl State {
 		}
 	}
 
-	pub(crate) fn record_stalk_activity(
-		&mut self,
-		user: Id,
-		kind: ActivityKind,
-		channel: Id,
-	) {
+	pub(crate) fn record_stalk_activity(&mut self, user: Id, kind: ActivityKind, channel: Id) {
 		if !self.sinister.stalk_enabled {
 			return;
 		}

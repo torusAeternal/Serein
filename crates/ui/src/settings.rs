@@ -308,11 +308,12 @@ impl MessagingUi {
 						.events
 						.iter()
 						.any(|event| matches!(event, egui::Event::Ime(_)))
-			}) && ctx.input_mut(|input| {
-			self.keybinds
-				.chords(model::KeybindAction::ShowShortcuts)
-				.any(|chord| crate::keybinds::pressed(input, chord))
-		}) {
+			})
+			&& ctx.input_mut(|input| {
+				self.keybinds
+					.chords(model::KeybindAction::ShowShortcuts)
+					.any(|chord| crate::keybinds::pressed(input, chord))
+			}) {
 			self.settings.open = true;
 			self.settings.page = Page::Keybinds;
 			self.settings.query.clear();
@@ -589,7 +590,11 @@ impl MessagingUi {
 
 	fn sinister_settings(&mut self, ui: &mut egui::Ui, state: &mut State) {
 		ui.spacing_mut().item_spacing.y = 10.0;
-		ui.label(RichText::new("Stalk — Детектор невидимки и трекер").strong().size(16.0));
+		ui.label(
+			RichText::new("Stalk — Детектор невидимки и трекер")
+				.strong()
+				.size(16.0),
+		);
 		ui.checkbox(
 			&mut state.sinister.stalk_enabled,
 			"Включить Stalk (запись активности, смены статусов, истории ников и детектор невидимки)",
@@ -1044,7 +1049,8 @@ impl MessagingUi {
 				Some(&description),
 				&mut self.hide_window_decorations,
 			)
-			.changed() && self.hide_window_decorations
+			.changed()
+				&& self.hide_window_decorations
 			{
 				self.custom_title_bar = false;
 			}
@@ -1330,7 +1336,8 @@ impl MessagingUi {
 						};
 						let response = preset_swatch(ui, &label, &swatch, selected);
 						if response.on_hover_text(&label).clicked()
-							&& !selected && !self.extensions.busy
+							&& !selected
+							&& !self.extensions.busy
 						{
 							if let Some(variant) = variant {
 								design::set_variant(variant);
