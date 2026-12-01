@@ -1,0 +1,22 @@
+name: sinister-windows
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+      - name: Package app without demo or developer features
+        run: cargo xtask package
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: serein-Windows-X64-sinister
+          path: dist/
