@@ -13,6 +13,7 @@ const MAX_NICK_HISTORY: usize = 15;
 pub struct SinisterConfig {
 	pub stalk_enabled: bool,
 	pub ghost_mode: bool,
+	pub ghost_lock: bool,
 }
 
 impl Default for SinisterConfig {
@@ -20,7 +21,53 @@ impl Default for SinisterConfig {
 		Self {
 			stalk_enabled: true,
 			ghost_mode: false,
+			ghost_lock: false,
 		}
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GhostLockVerdict {
+	Allow,
+	BlockSilent,
+	BlockWarn,
+}
+
+pub fn ghost_lock_verdict(command: &crate::Command) -> GhostLockVerdict {
+	use crate::{Command, voice};
+	match command {
+		Command::MarkRead { .. }
+		| Command::MarkGuildRead { .. }
+		| Command::MarkAllRead { .. }
+		| Command::Typing { .. } => GhostLockVerdict::BlockSilent,
+		Command::History { .. }
+		| Command::Prefetch(_)
+		| Command::Members { .. }
+		| Command::Profile { .. }
+		| Command::CancelProfile
+		| Command::Search { .. }
+		| Command::CancelSearch
+		| Command::Pins { .. }
+		| Command::Archives { .. }
+		| Command::ForumSummaries { .. }
+		| Command::ForumPosts { .. }
+		| Command::ThreadStarter { .. }
+		| Command::ThreadPreview { .. }
+		| Command::Gifs { .. }
+		| Command::CancelGifs
+		| Command::ApplicationCommands { .. }
+		| Command::StickerPacks
+		| Command::Sticker(_)
+		| Command::MemberSearch(_)
+		| Command::Invite { .. }
+		| Command::StreamPreview { .. }
+		| Command::EditProfile { changes: None, .. }
+		| Command::MessagingPermissions { change: None, .. }
+		| Command::ServerSettings { edit: None, .. }
+		| Command::GuildFolders(None)
+		| Command::GifFavorites { change: None, .. }
+		| Command::Voice(voice::Command::Sync { .. }) => GhostLockVerdict::Allow,
+		_ => GhostLockVerdict::BlockWarn,
 	}
 }
 

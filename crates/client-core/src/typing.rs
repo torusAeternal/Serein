@@ -211,6 +211,7 @@ impl State {
 	/// only while it could send a message there.
 	pub fn prepare_typing(&mut self, channel: Id, now: Instant) -> Option<crate::Command> {
 		if self.sinister.ghost_mode
+			|| self.sinister.ghost_lock
 			|| !self.gateway_connected
 			|| self.freshness == Freshness::Unavailable
 			|| !self.can_send(channel)

@@ -3860,6 +3860,21 @@ impl Desktop {
 	}
 	/// Dispatches one queued command to the demo or live transport.
 	fn command(&mut self, command: Command) {
+		if self.state.sinister.ghost_lock {
+			match client_core::stalk::ghost_lock_verdict(&command) {
+				client_core::stalk::GhostLockVerdict::Allow => {}
+				client_core::stalk::GhostLockVerdict::BlockSilent => return,
+				client_core::stalk::GhostLockVerdict::BlockWarn => {
+					self.state.command_rejected(command);
+					self.messaging.toasts.push(
+						ui::design::Level::Warning,
+						"Your message has been returned to zero.",
+					);
+					self.state.status = "Включён режим призрака (только чтение): взаимодействия с Discord заблокированы";
+					return;
+				}
+			}
+		}
 		// The offline preview has no one to tell.
 		if matches!(command, Command::Typing { .. }) && (self.state.demo || self.fixture_only) {
 			return;

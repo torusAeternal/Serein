@@ -623,6 +623,14 @@ impl MessagingUi {
 			ui,
 			"Собеседники не увидят, что ты печатаешь сообщение, пока опция включена.",
 		);
+		ui.checkbox(
+			&mut state.sinister.ghost_lock,
+			"Блокировка взаимодействий (только чтение)",
+		);
+		design::hint(
+			ui,
+			"Запрещает отправку сообщений, реакции, звонки, вход в войс и отметку «прочитано», чтобы случайно ничего не сделать в режиме призрака.",
+		);
 	}
 
 	fn settings_navigation(&mut self, ui: &mut egui::Ui, state: &State, signed_out: bool) {
