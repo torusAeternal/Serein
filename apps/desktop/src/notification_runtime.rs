@@ -78,6 +78,14 @@ impl PttCues {
 	}
 }
 impl Runtime {
+	pub fn play_sinister_cue(
+		&mut self,
+		bytes: &'static [u8],
+		volume: u8,
+		ctx: &eframe::egui::Context,
+	) {
+		self.sounds.play_custom(bytes, volume, ctx);
+	}
 	/// Unread mentions and direct messages as last counted for the app badge; zero while the
 	/// badge is off.
 	pub fn pings(&self) -> u32 {

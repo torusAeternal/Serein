@@ -14,6 +14,8 @@ pub struct SinisterConfig {
 	pub stalk_enabled: bool,
 	pub ghost_mode: bool,
 	pub ghost_lock: bool,
+	pub pending_return_to_zero_cue: bool,
+	pub pending_requiem_cue: bool,
 }
 
 impl Default for SinisterConfig {
@@ -22,6 +24,8 @@ impl Default for SinisterConfig {
 			stalk_enabled: true,
 			ghost_mode: false,
 			ghost_lock: false,
+			pending_return_to_zero_cue: false,
+			pending_requiem_cue: false,
 		}
 	}
 }
@@ -34,40 +38,56 @@ pub enum GhostLockVerdict {
 }
 
 pub fn ghost_lock_verdict(command: &crate::Command) -> GhostLockVerdict {
-	use crate::{Command, voice};
+	use crate::{Command, user_actions, voice};
 	match command {
-		Command::MarkRead { .. }
-		| Command::MarkGuildRead { .. }
-		| Command::MarkAllRead { .. }
-		| Command::Typing { .. } => GhostLockVerdict::BlockSilent,
-		Command::History { .. }
-		| Command::Prefetch(_)
-		| Command::Members { .. }
-		| Command::Profile { .. }
-		| Command::CancelProfile
-		| Command::Search { .. }
-		| Command::CancelSearch
-		| Command::Pins { .. }
-		| Command::Archives { .. }
-		| Command::ForumSummaries { .. }
-		| Command::ForumPosts { .. }
-		| Command::ThreadStarter { .. }
-		| Command::ThreadPreview { .. }
-		| Command::Gifs { .. }
-		| Command::CancelGifs
-		| Command::ApplicationCommands { .. }
-		| Command::StickerPacks
-		| Command::Sticker(_)
-		| Command::MemberSearch(_)
-		| Command::Invite { .. }
-		| Command::StreamPreview { .. }
-		| Command::EditProfile { changes: None, .. }
-		| Command::MessagingPermissions { change: None, .. }
-		| Command::ServerSettings { edit: None, .. }
-		| Command::GuildFolders(None)
-		| Command::GifFavorites { change: None, .. }
-		| Command::Voice(voice::Command::Sync { .. }) => GhostLockVerdict::Allow,
-		_ => GhostLockVerdict::BlockWarn,
+		Command::Typing { .. } => GhostLockVerdict::BlockSilent,
+		Command::Send { .. }
+		| Command::VerifiedSend { .. }
+		| Command::VerifiedUpload { .. }
+		| Command::Forward { .. }
+		| Command::Edit { .. }
+		| Command::Delete { .. }
+		| Command::Pin { .. }
+		| Command::Reactions(_)
+		| Command::Polls(_)
+		| Command::Interaction(_)
+		| Command::GroupAction { .. }
+		| Command::ChannelAction { .. }
+		| Command::ServerAction { .. }
+		| Command::SendServerInvite { .. }
+		| Command::JoinInvite { .. }
+		| Command::CreateGuild { .. }
+		| Command::CreatePost { .. }
+		| Command::BadgeSettings { .. }
+		| Command::EditProfile {
+			changes: Some(_), ..
+		}
+		| Command::MessagingPermissions {
+			change: Some(_), ..
+		}
+		| Command::ServerSettings { edit: Some(_), .. }
+		| Command::GuildFolders(Some(_))
+		| Command::GifFavorites {
+			change: Some(_), ..
+		} => GhostLockVerdict::BlockWarn,
+		Command::UserAction { action, .. }
+			if !matches!(
+				action,
+				user_actions::Action::LoadNote(_) | user_actions::Action::OpenDm(_)
+			) =>
+		{
+			GhostLockVerdict::BlockWarn
+		}
+		Command::Voice(
+			voice::Command::Ring { .. }
+			| voice::Command::RingRecipient { .. }
+			| voice::Command::Join { .. }
+			| voice::Command::Leave { .. }
+			| voice::Command::Decline { .. }
+			| voice::Command::StartStream { .. }
+			| voice::Command::WatchStream { .. },
+		) => GhostLockVerdict::BlockWarn,
+		_ => GhostLockVerdict::Allow,
 	}
 }
 

@@ -15,9 +15,15 @@ use std::{
 pub const RING_INTERVAL: Duration = Duration::from_secs(6);
 pub const OUTGOING_RING_INTERVAL: Duration = Duration::from_secs(3);
 
+#[derive(Clone, Copy)]
+enum Cue {
+	Bundled(Sound),
+	Custom(&'static [u8]),
+}
+
 #[derive(Default)]
 pub struct Sounds {
-	send: Option<SyncSender<(u64, Sound, u8)>>,
+	send: Option<SyncSender<(u64, Cue, u8)>>,
 	generation: Arc<AtomicU64>,
 	status: Arc<AtomicU8>,
 }
@@ -42,8 +48,14 @@ impl Sounds {
 		self.status.store(0, Ordering::Release);
 	}
 	pub fn play(&mut self, sound: Sound, volume: u8, ctx: &eframe::egui::Context) {
+		self.play_cue(Cue::Bundled(sound), volume, ctx);
+	}
+	pub fn play_custom(&mut self, bytes: &'static [u8], volume: u8, ctx: &eframe::egui::Context) {
+		self.play_cue(Cue::Custom(bytes), volume, ctx);
+	}
+	fn play_cue(&mut self, sound: Cue, volume: u8, ctx: &eframe::egui::Context) {
 		if self.send.is_none() {
-			let (send, receive) = mpsc::sync_channel::<(u64, Sound, u8)>(1);
+			let (send, receive) = mpsc::sync_channel::<(u64, Cue, u8)>(1);
 			let generation = self.generation.clone();
 			let status = self.status.clone();
 			let context = ctx.clone();
@@ -121,30 +133,37 @@ impl Drop for Sounds {
 	}
 }
 
-fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[f32; 2]>, ()> {
+fn samples(sound: Cue, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[f32; 2]>, ()> {
 	let bytes: &[u8] = match sound {
-		Sound::Message => include_bytes!("../../../assets/sounds/discord/message.mp3"),
-		Sound::CurrentChannel => {
-			include_bytes!("../../../assets/sounds/discord/current-channel.mp3")
-		}
-		Sound::IncomingRing => include_bytes!("../../../assets/sounds/discord/incoming-ring.mp3"),
-		Sound::OutgoingRing => include_bytes!("../../../assets/sounds/discord/outgoing-ring.mp3"),
-		Sound::Mute => include_bytes!("../../../assets/sounds/discord/mute.mp3"),
-		Sound::Unmute => include_bytes!("../../../assets/sounds/discord/unmute.mp3"),
-		Sound::Deafen => include_bytes!("../../../assets/sounds/discord/deafen.mp3"),
-		Sound::Undeafen => include_bytes!("../../../assets/sounds/discord/undeafen.mp3"),
-		Sound::CameraOn => include_bytes!("../../../assets/sounds/discord/camera-on.mp3"),
-		Sound::ScreenShareOn => {
-			include_bytes!("../../../assets/sounds/discord/screen-share-on.mp3")
-		}
-		Sound::ScreenShareOff => {
-			include_bytes!("../../../assets/sounds/discord/screen-share-off.mp3")
-		}
-		Sound::UserJoin => include_bytes!("../../../assets/sounds/discord/user-join.mp3"),
-		Sound::UserLeave => include_bytes!("../../../assets/sounds/discord/user-leave.mp3"),
-		Sound::PttStart => include_bytes!("../../../assets/sounds/discord/ptt-start.mp3"),
-		Sound::PttStop => include_bytes!("../../../assets/sounds/discord/ptt-stop.mp3"),
-		Sound::ViewerJoin => include_bytes!("../../../assets/sounds/discord/viewer-join.mp3"),
+		Cue::Custom(bytes) => bytes,
+		Cue::Bundled(sound) => match sound {
+			Sound::Message => include_bytes!("../../../assets/sounds/discord/message.mp3"),
+			Sound::CurrentChannel => {
+				include_bytes!("../../../assets/sounds/discord/current-channel.mp3")
+			}
+			Sound::IncomingRing => {
+				include_bytes!("../../../assets/sounds/discord/incoming-ring.mp3")
+			}
+			Sound::OutgoingRing => {
+				include_bytes!("../../../assets/sounds/discord/outgoing-ring.mp3")
+			}
+			Sound::Mute => include_bytes!("../../../assets/sounds/discord/mute.mp3"),
+			Sound::Unmute => include_bytes!("../../../assets/sounds/discord/unmute.mp3"),
+			Sound::Deafen => include_bytes!("../../../assets/sounds/discord/deafen.mp3"),
+			Sound::Undeafen => include_bytes!("../../../assets/sounds/discord/undeafen.mp3"),
+			Sound::CameraOn => include_bytes!("../../../assets/sounds/discord/camera-on.mp3"),
+			Sound::ScreenShareOn => {
+				include_bytes!("../../../assets/sounds/discord/screen-share-on.mp3")
+			}
+			Sound::ScreenShareOff => {
+				include_bytes!("../../../assets/sounds/discord/screen-share-off.mp3")
+			}
+			Sound::UserJoin => include_bytes!("../../../assets/sounds/discord/user-join.mp3"),
+			Sound::UserLeave => include_bytes!("../../../assets/sounds/discord/user-leave.mp3"),
+			Sound::PttStart => include_bytes!("../../../assets/sounds/discord/ptt-start.mp3"),
+			Sound::PttStop => include_bytes!("../../../assets/sounds/discord/ptt-stop.mp3"),
+			Sound::ViewerJoin => include_bytes!("../../../assets/sounds/discord/viewer-join.mp3"),
+		},
 	};
 	if bytes.len() > 128 * 1024 || !(8000..=192000).contains(&rate) {
 		return Err(());
@@ -155,21 +174,35 @@ fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[
 		Box::new(Cursor::new(bytes)),
 		current,
 		&mut |chunk, channels, rate, _| {
-			if channels != 2
-				|| !matches!(rate, 44100 | 48000)
+			let stereo_len = if channels == 1 {
+				chunk.len() * 2
+			} else {
+				chunk.len()
+			};
+			if !matches!(channels, 1 | 2)
+				|| !(8000..=192000).contains(&rate)
 				|| (source_rate != 0 && source_rate != rate)
-				|| pcm.len() + chunk.len() > rate as usize * 2 * 6
+				|| pcm.len() + stereo_len > rate as usize * 2 * 6
 			{
 				return Err("Invalid bundled notification sound");
 			}
 			source_rate = rate;
-			pcm.extend(chunk.iter().map(|sample| {
+			let clamp = |sample: f32| {
 				if sample.is_finite() {
 					sample.clamp(-1.0, 1.0)
 				} else {
 					0.0
 				}
-			}));
+			};
+			if channels == 1 {
+				for &sample in chunk {
+					let s = clamp(sample);
+					pcm.push(s);
+					pcm.push(s);
+				}
+			} else {
+				pcm.extend(chunk.iter().copied().map(clamp));
+			}
 			Ok(())
 		},
 	)
@@ -193,7 +226,7 @@ fn samples(sound: Sound, rate: u32, current: &impl Fn() -> bool) -> Result<Vec<[
 		.collect())
 }
 fn open(
-	sound: Sound,
+	sound: Cue,
 	volume: u8,
 	generation: Arc<AtomicU64>,
 	request: u64,

@@ -3868,9 +3868,10 @@ impl Desktop {
 					self.state.command_rejected(command);
 					self.messaging.toasts.push(
 						ui::design::Level::Warning,
-						"Your message has been returned to zero.",
+						"Your action has been returned to zero.",
 					);
 					self.state.status = "Включён режим призрака (только чтение): взаимодействия с Discord заблокированы";
+					self.state.sinister.pending_return_to_zero_cue = true;
 					return;
 				}
 			}
@@ -6583,6 +6584,19 @@ impl eframe::App for Desktop {
 			if let Some(command) = self.state.select(channel) {
 				self.command(command);
 			}
+		}
+		if std::mem::take(&mut self.state.sinister.pending_return_to_zero_cue) {
+			self.notification_runtime.play_sinister_cue(
+				include_bytes!("../../../assets/sounds/sinister/return-to-zero.mp3"),
+				25,
+				ctx,
+			);
+		} else if std::mem::take(&mut self.state.sinister.pending_requiem_cue) {
+			self.notification_runtime.play_sinister_cue(
+				include_bytes!("../../../assets/sounds/sinister/kore-ga-requiem.mp3"),
+				25,
+				ctx,
+			);
 		}
 		if let Some(alert) = self.notification_runtime.poll(
 			&mut self.state,
